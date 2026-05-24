@@ -1,0 +1,27 @@
+name: Keep Supabase awake
+
+# Supabase free-tier projects pause after 7 days of inactivity.
+# This workflow pings the database every 6 hours so it never sleeps.
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase
+        run: |
+          response=$(curl -s -o /dev/null -w "%{http_code}" \
+            -X GET "${{ secrets.SUPABASE_URL }}/rest/v1/stores?select=id&limit=1" \
+            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
+            -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}")
+
+          if [ "$response" -eq 200 ]; then
+            echo "Supabase responded with $response. Healthy."
+          else
+            echo "Supabase responded with $response. Investigate."
+            exit 1
+          fi

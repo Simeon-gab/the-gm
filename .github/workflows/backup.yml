@@ -1,0 +1,41 @@
+name: Daily database backup
+
+# Dumps the Supabase database to git daily. Retains last 14 days.
+# IMPORTANT: this repo MUST be private since backups contain customer data.
+
+on:
+  schedule:
+    - cron: '0 2 * * *'   # 02:00 UTC daily
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install postgres client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Dump database
+        env:
+          PG_CONN: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          mkdir -p backups
+          DATE=$(date +%Y-%m-%d)
+          pg_dump "$PG_CONN" --no-owner --no-acl > "backups/backup-$DATE.sql"
+          gzip "backups/backup-$DATE.sql"
+          # Keep only last 14 days
+          ls -t backups/*.sql.gz 2>/dev/null | tail -n +15 | xargs -r rm
+
+      - name: Commit backups
+        run: |
+          git config user.name "backup-bot"
+          git config user.email "bot@thegm.app"
+          git add backups/
+          git diff --cached --quiet || git commit -m "backup: $(date +%Y-%m-%d)"
+          git push
